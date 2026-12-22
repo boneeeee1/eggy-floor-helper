@@ -1,0 +1,394 @@
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>真假地板 · 实战</title>
+<style>
+*{box-sizing:border-box}
+html{scrollbar-gutter:stable;overflow-anchor:none;-webkit-text-size-adjust:100%}
+body{margin:auto;padding:14px;max-width:940px;background:#0b1d23;color:#eff9f7;font:16px/1.48 system-ui,'Microsoft YaHei',sans-serif}
+article,section,details,main,header{min-width:0;max-width:100%}
+header,.row{display:flex;gap:6px;align-items:center}
+header{margin-bottom:10px}
+header strong{font-size:17px;margin-right:auto}
+button{border:0;border-radius:10px;padding:10px;background:#243f48;color:#e0f0f2;cursor:pointer;font:inherit;font-weight:650;touch-action:manipulation}
+button:hover{filter:brightness(1.13)}
+button:disabled{opacity:.45}
+.row>*{flex:1}
+button.sel,.gold{background:#ffdb72;color:#342b10}
+main{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr;gap:14px}
+article,section,details{border-radius:17px;background:#122e36;padding:14px;margin-bottom:10px}
+article{grid-row:1/3;align-self:start;width:100%}
+small,.note,summary{color:#abc7ce;font-size:13px}
+svg{width:100%;display:block;max-height:52vh;max-height:52svh;margin:6px auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+svg text{text-anchor:middle;font-weight:750;pointer-events:none}
+polygon{cursor:pointer}
+@media(hover:hover){polygon:hover{stroke:white;stroke-width:3}}
+b{color:#7df0ce}
+.true{background:#69e2bb;color:#12342c}
+.false{background:#ffaba5;color:#462725}
+.light{color:#ffdc78}
+#hint{text-align:center;margin-top:6px}
+#memory{font-size:13px;text-align:center;color:#a8ded4}
+#memory:not(:empty)+#hint{display:none}
+#memory:not(:empty){height:calc(2.96em + 6px);display:grid;align-items:center}
+summary{cursor:pointer}
+details{align-self:start}details p{margin:7px 0}
+/* Keep the playing surface and input row stationary as results change. */
+#decision{height:232px;flex:none;display:flex;flex-direction:column;gap:5px;align-self:stretch}
+#brief{flex:none;display:flex;justify-content:space-between}
+#brief small{font-size:14px}
+#readout{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column}
+#readout>*{flex:none}
+#readout:before,#readout:after{content:"";flex:1 0 0}
+#title{font-size:20px;line-height:1.35;margin:0;color:#ffdc78}
+#route,#preview{line-height:1.45;font-weight:700}
+#route{font-size:17px}
+#route span,#preview span{white-space:nowrap}
+#fast{flex:none}
+#fast button{font-size:19px;padding:8px 5px;height:48px}
+#watch{font-size:14px;margin-top:4px}
+#issue{font-size:15px;color:#ffd1c9;margin:3px 0}
+#issue span{white-space:nowrap;display:inline-block;font-weight:700;padding:1px 7px;background:#593735;color:#ffe8de;border-radius:6px;margin:2px}
+#issue:empty,#watch:empty,#fast:empty,#preview:empty{display:none}
+#other{border-top:1px solid #38535b;margin-top:4px;padding-top:4px}
+#other small{display:block;line-height:1.35}
+#preview{font-size:15px}
+@media(max-width:700px){
+ body{padding:7px}main{display:flex;flex-direction:column;gap:0}
+ section,article,details{padding:10px;margin-bottom:6px}
+ header{margin-bottom:6px}header button{padding:7px 8px}
+ #decision{order:-1;height:216px;gap:4px}
+ #title{font-size:19px}
+ #route{font-size:clamp(14px,4.2vw,17px)}
+ #preview{font-size:clamp(14px,3.85vw,16px)}
+ svg{max-height:49vh;max-height:49svh}
+ details{width:100%}
+}
+@media(max-width:365px){
+ header small{display:none}button{font-size:14px}
+ #fast button{font-size:17px;height:44px}
+ #brief small,#watch{font-size:13px}
+}
+</style>
+<header><strong>真假地板 <small>实战</small></strong><button onclick="undo()" id=undo>撤销</button><button onclick="home()">回存档点</button><button onclick="reset()">新一局</button></header>
+<section id="loading"><h2>助手尚未启动</h2><p>如果一直显示这段话，当前预览可能未运行 JavaScript。</p><p>iPhone 请将文件存储到“文件”，再用支持 JavaScript 的本地 HTML 查看器导入这个 .html 文件。无需联网。</p></section><main style="display:none" id="app">
+<article>
+<div class=row><button id=l0 onclick="layer(0)">第一层</button><button id=l1 onclick="layer(1)">第二层</button></div>
+<svg id=board aria-label="面朝终点，左下为 A1"></svg>
+
+<div id=memory role=status></div><div class=note id=hint>记录别人　轻点真 · 长按假 · 可连续划选<br>浅绿为所有候选都真，浅灰和橙色仍未确定</div>
+</article>
+<section id=decision aria-live=polite>
+<div id=brief><small id=count></small><small id=budget></small></div>
+<div id=readout>
+<h1 id=title></h1><div id=issue></div><div id=route></div>
+<div class=note id=watch></div>
+<div id=other><small id=nextTitle>第二层预判</small><div id=preview></div></div>
+</div>
+<div id=fast class=row></div>
+</section>
+<details><summary>怎么看路线？</summary>
+<p>面朝出口，左下角是 A1。每层只要有一条所有候选都能通行的路线，就会提示路线已确定。仍有分歧的格子保持浅灰或橙色。黄框中的数字表示落脚顺序，问号是需要试的格子。◎ 表示上次确认的自己位置。</p>
+<p>⭐ 表示看这一格就能判定路线，不代表格子一定为真。在第一层，真、假两种结果都必须能确定两层路线才会标星。到了第二层，只需确定剩下这一层。例如第一层 G1、E2、F3 都真时，图鉴补录的布局也符合，仍要看其他格子。</p>
+<p>自己探路用两个大按钮。真会更新位置，假会回本层存档点。中途被撞下去，点“回存档点”保留线索。切换层数后分别记住两层的位置。</p>
+<p>看到别人的结果，直接在地图上轻点真格，长按假格，鼠标也可右键记假。✓ 和 × 是记录，薄荷绿为推测真，深灰为推测假，浅灰待定。点错可以撤销。</p>
+<p>图库已加入第 03 组实测记录，同时保留原图。星标和路线会随记录重新计算。多个候选共用一条安全路线时，无需再区分。最后一排无需验证。剩余次数按自己踩空回本层存档点估算，手绘遮挡处按未知处理。</p></details></main>
+<script>
+
+const raw=`左1 14 13 23 2 34 3 123 1234 146 256 25 1235 24 34
+左1 1 14 234 1 34 124 - 345 25 1256 46 14 134 2356
+左1 1 1 234 - - 234 12 1456 3 356 124 4 3 123
+左1 14 123 3 23 124 4 1234 1234 4 4 34 35 25 12
+左2 12 2 34 12 34 2 12 456 3 3 256 125 4 1234
+左2 124 23 13 12 13 23 124 2345 156 135 15 135 156 2345
+左2 12 2 3 34 13 13 23 56 124 4 123 4 24 1256
+左2 124 23 12 2 34 2 12 34 24 125 256 36 35 45
+左3 1234 2 12 2 34 2 12 34 24 125 2356 124 3 456
+左3 123 3 34 24 12 2 34 34 124 5 124 34 46 56
+左3 123 134 2 234 2 1 1 34 2456 125 4 5 34 123
+左3 123 34 3 12 3 2 1234 1234 4 2345 14 45 35 1236
+左3 123 34 3 2 123 13 4 1256 24 34 2 123 3 456
+01 - 14 24 23 2 12 34 34 24 35 24 1245 35 1236
+01 23 13 124 24 234 1 1 56 124 34 36 346 245 12
+02 - 124 34 12 3 12 34 456 126 36 1235 45 1234 -
+02 34 124 24 13 13 - 1234 123 356 35 124 45 356 123
+02 34 12 4 3 3 2 12 123 356 345 124 45 356 123
+03 4 123 3 3 34 2 12 123 3 4 3 34 124 56
+03 4 123 3 3 34 2 12 123 36 46 35 345 124 56
+03 4 123 3 3 34 2 12 123 36 46 35 345 124 56
+03 - 1234 3 24 124 3 123 1234 3 4 145 246 23 4
+03 - 1234 3 24 124 3 123 1234 3 14 145 246 23 4
+03 2 1234 13 23 24 14 1 5 45 146 1356 2345 24 -
+003 34 2 123 34 3 2 12 123 34 156 14 24 234 56
+003 4 3 123 2 1234 2 12 45 235 126 6 56 124 34
+0001 34 24 24 13 24 24 34 345 256 25 14 25 256 345
+0001 - 234 2 134 3 2 12 126 25 135 134 26 2345 -
+图鉴 34 24 12 2 23 134 1 126 25 135 134 24 23 3
+左1 1 14 234 2 2 234 12 1456 3 356 124 45 356 123`
+const $=id=>document.getElementById(id), cols='ABCDEFG', H=[4,6]
+const unclear={4:[[],['A6','B6','C6','E6','F6','G6']],13:[[],['B5','D5','E4','F4']]}
+const records=raw.trim().split('\n').map((r,i)=>{let [name,...a]=r.trim().split(/\s+/);return {id:i+1,name,has:(l,k)=>unclear[i+1]?.[l].includes(k)?null:a[l*7+cols.indexOf(k[0])].includes(k[1])}})
+// Keep the source IDs but count identical pairs only once.
+const layouts=new Set()
+const maps=records.filter(m=>{
+ const signature=JSON.stringify(H.map((h,l)=>[...cols].map(c=>Array.from({length:h},(_,j)=>m.has(l,c+(j+1))))))
+ if(layouts.has(signature))return false
+ layouts.add(signature)
+ return true
+})
+const all=(1<<maps.length)-1, groups=[...new Set(maps.map(m=>m.name))], bits=n=>{let b=0;while(n){n&=n-1;b++}return b}
+const boards=H.map((h,l)=>{
+ const keys=[...cols].flatMap(c=>Array.from({length:h},(_,i)=>c+(i+1)))
+ const yes={},no={},adj={'':[]},pt={}
+ for(let k of keys){
+ let x=cols.indexOf(k[0]),y=+k[1]
+ pt[k]=[34+51*x,33+59*(h-y+(x%2?0:.5))]
+ yes[k]=no[k]=0
+ maps.forEach((m,i)=>{let v=m.has(l,k);if(v!==null)(v?yes:no)[k]|=1<<i})
+ if(y===1)adj[''].push([k,'上',100])
+ adj[k]=[]
+ for(let t of keys){
+ let a=Math.abs(cols.indexOf(t[0])-x),b=t[1]-y
+ if((!a&&Math.abs(b)===1)||(a===1&&(b===0||b===(x%2?1:-1))))adj[k].push([t,'走',100+(b<0?30:0)])
+ if(a===1&&b===1+x%2)adj[k].push([t,'跳',108])
+ if(!a&&b===2)adj[k].push([t,'扑',123])
+ }}
+ return {keys,yes,no,adj,pt,h}
+})
+let L=0,obs=[{},{}],pos=['',''],hist=[],trial='',routeNow=[]
+// A cell that is unreadable in the source stays possible in either outcome.
+function afterCell(mask,l,k,isTrue){
+ const {yes,no}=boards[l]
+ return mask&~(isTrue?no[k]:yes[k])
+}
+function candidates(){
+ let mask=all
+ obs.forEach((o,l)=>{for(let [k,v] of Object.entries(o))mask=afterCell(mask,l,k,v===1)})
+ return mask
+}
+function plan(l,mask,start='',limit=8){
+ const future=new Map();const {yes,no,adj,h}=boards[l],o=obs[l],memo=new Map()
+ function search(m,at,d){
+ let id=m+'_'+at+'_'+d
+ if(memo.has(id))return memo.get(id)
+ let seen=new Set(),q=[{k:at,p:[],cost:0}],opts={},end=null
+ while(q.length){
+ q.sort((a,b)=>b.cost-a.cost)
+ let {k,p,cost}=q.pop()
+ if(seen.has(k))continue
+ seen.add(k)
+ if(k&&+k[1]>=h-1){
+ let finish=+k[1]===h?'出':'扑出',score=cost+(finish==='出'?0:23)
+ if(!end||score<end.cost)end={p,finish,cost:score,depth:0,sum:0,falls:0}
+ continue}
+ for(let [t,a,w] of adj[k]){
+ if(seen.has(t)||o[t]===-1)continue
+ let child={k:t,cost:cost+w,p:[...p,[t,a]]}
+ if(o[t]===1||(m&&(m&yes[t])===m))q.push(child)
+ else if(d&&+t[1]<h&&(m&yes[t])&&(m&no[t])&&!(m&~(yes[t]|no[t]))&&(!opts[t]||child.cost<opts[t].cost))opts[t]=child
+ }}
+ if(end&&!l&&m){
+ if(!future.has(m))future.set(m,plan(1,m,pos[1])||plan(1,m,''))
+ let next=future.get(m)
+ if(next)Object.assign(end,{depth:next.depth,sum:next.sum,falls:next.falls,next})
+ if(end.depth>d)return null
+ }
+ if(end){memo.set(id,end);return end}
+ let best=null,n=bits(m)
+ for(let t of Object.keys(opts).sort((a,b)=>Math.abs(bits(m&yes[a])*2-n)-Math.abs(bits(m&yes[b])*2-n))){
+ let max=best?best.depth-1:d-1
+ let f=search(m&no[t],'',max)
+ if(!f)continue
+ let r=search(m&yes[t],t,max)
+ if(!r)continue
+ let depth=1+Math.max(r.depth,f.depth),sum=n+r.sum+f.sum,falls=bits(m&no[t])+r.falls+f.falls
+ let score=depth*1e8+sum*1e5+falls*1000+opts[t].cost
+ if(!best||score<best.score)best={...opts[t],trial:t,depth,sum,falls,score,depth}
+ }
+ memo.set(id,best);return best
+ }
+ for(let i=0;i<=limit;i++){let r=search(mask,start,i);if(r)return r}
+ return null
+}
+const cache=new Map()
+function getPlan(l,m,at){
+ let k=[l,m,at,pos[1],JSON.stringify(obs)].join('/')
+ if(!cache.has(k))cache.set(k,plan(l,m,at))
+ return cache.get(k)
+}
+const storageKey='floor-run.match.v1'
+let resumed=false,storageFailed=false
+function snapshot(){return JSON.stringify([obs,pos,L])}
+function validState(str){
+ if(typeof str!=='string'||str.length>2000)return false
+ let a=JSON.parse(str)
+ if(!Array.isArray(a)||a.length!==3)return false
+ let [notes,places,layerId]=a
+ if(!Array.isArray(notes)||notes.length!==2||!Array.isArray(places)||places.length!==2||![0,1].includes(layerId))return false
+ return boards.every(({keys},i)=>{
+ let o=notes[i],p=places[i]
+ return o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k)&&[1,-1].includes(o[k]))&&(p===''||keys.includes(p)&&o[p]===1)
+ })
+}
+function restore(){
+ try{
+ let data=JSON.parse(localStorage.getItem(storageKey)||'null')
+ if(!data||!validState(data.current))return
+ let recent=Array.isArray(data.history)?data.history.slice(-100).filter(validState):[]
+ ;[obs,pos,L]=JSON.parse(data.current)
+ hist=recent
+ resumed=!!(L||Object.keys(obs[0]).length||Object.keys(obs[1]).length)
+ }catch(e){storageFailed=true}
+}
+function remember(){
+ try{
+ localStorage.setItem(storageKey,JSON.stringify({current:snapshot(),history:hist}))
+ storageFailed=false
+ }catch(e){storageFailed=true}
+ $('memory').textContent=storageFailed?'当前浏览器无法保存，刷新可能丢失进度':resumed?'已恢复本局 · 开新局请点“新一局”':''
+ resumed=false
+}
+function save(){hist.push(snapshot());if(hist.length>100)hist.shift()}
+function undo(){if(hist.length)[obs,pos,L]=JSON.parse(hist.pop());draw()}
+function home(){save();pos[L]='';draw()}
+function reset(){save();obs=[{},{}];pos=['',''];L=0;draw()}
+function layer(i){L=i;draw()}
+function set(k,v){if(v===0)delete obs[L][k];else obs[L][k]=v===2?1:v;if(v===2)pos[L]=k;else if(v!==1&&pos[L]===k)pos[L]=''}
+function answer(v){if(!trial)return;save();set(trial,v?2:-1);if(!v)pos[L]='';draw()}
+function showRoute(r,at){
+ if(!r)return '暂无路线'
+ return (at||'起点')+r.p.map(([k])=>k===r.trial?'<span class=light> → '+k+'？</span>':'<span> → <b>'+k+'</b></span>').join('')+(r.finish?'<span> → 出口</span>':'')
+}
+function ready(l,m,at,observedTrue){
+ const {adj,h,yes}=boards[l],o=obs[l]
+ if(!m)return false
+ let q=[at],seen=new Set(q)
+ for(let k of q){
+ if(k&&+k[1]>=h-1)return true
+ for(let [t] of adj[k])if(!seen.has(t)&&o[t]!==-1&&(t===observedTrue||o[t]===1||(m&yes[t])===m)){seen.add(t);q.push(t)}
+ }
+ return false
+}
+function watch(m,at,here,second){
+ if(!m||here&&(L||second))return ''
+ const {yes,no,keys,h}=boards[L],o=obs[L],dest=here?1:L
+ let choices=[]
+ for(let k of keys){
+ if(o[k]||!(m&yes[k])||!(m&no[k]))continue
+ let a=afterCell(m,L,k,true),b=afterCell(m,L,k,false),x=bits(a),y=bits(b)
+ let loc=here?pos[1]:at
+ let wins=(ready(dest,a,loc,dest===L?k:null)?x:0)+(ready(dest,b,loc)?y:0)
+ let mid=L===0?3-Math.abs(cols.indexOf(k[0])-3):0
+ let score=100*wins+12*Math.min(x,y)+mid*9-4*k[1]-(+k[1]===h?24:0)
+ choices.push({k,score,mid})
+ }
+ if(!choices.length)return here?'第一层已无法继续区分，去第二层看结果。':''
+ let center=L===0?choices.filter(t=>t.mid>=2&&+t.k[1]!==h):[]
+ let front=center.filter(t=>t.k[1]==='1'); let pick=(!here&&!at&&front.length&&!Object.keys(o).length?front:center.length&&!here?center:choices).sort((a,b)=>b.score-a.score).slice(0,2)
+ return (here?'判断第二层，留意别人踩的 ':'留意别人踩的 ')+pick.map(t=>'<b>'+t.k+'</b>').join(' 或 ')
+}
+function stars(m,here,second,at){
+ const result=new Set()
+ if(!m||here&&(L===1||second))return result
+ const {keys,yes,no}=boards[L]
+ for(let k of keys){
+ if(obs[L][k]||!(m&yes[k])||!(m&no[k]))continue
+ // Recheck every surviving pair for both possible observations.
+ const pass=isTrue=>{
+ const next=afterCell(m,L,k,isTrue)
+ const confirmed=isTrue?k:null
+ if(!next||!ready(L,next,at,confirmed))return false
+ if(L===0&&!ready(1,next,pos[1]))return false
+ return k!==trial||ready(L,next,isTrue?k:'',confirmed)
+ }
+ if(!pass(true)||!pass(false))continue
+ result.add(k)
+ }
+ return result
+}
+function conflict(){
+ let evidence=obs.flatMap((o,l)=>Object.entries(o).map(([k,v])=>({id:l+k,wrong:(v===1?boards[l].no:boards[l].yes)[k]})))
+ let best=Infinity, alternatives=new Map()
+ for(let i=0;i<maps.length;i++){
+ let mismatch=evidence.filter(e=>e.wrong&1<<i).map(e=>e.id)
+ if(mismatch.length<best){best=mismatch.length;alternatives.clear()}
+ if(mismatch.length===best)alternatives.set(mismatch.join(','),mismatch)
+ }
+ let sets=[...alternatives.values()]
+ return {best,ids:best===1?sets.flat():sets[0],multiple:sets.length>1}
+}
+function explainIssue(problem){
+ if(!problem)return ''
+ let {best,ids,multiple}=problem
+ if(best>1)return '暂无匹配的两层配对，可能缺图。已保留实测结果，请核对层数。'
+ let prompt=multiple?'请核对其中一格':'请先核对'
+ return prompt+' '+ids.map(id=>'<span>'+(id[0]==='0'?'一层':'二层')+' '+id.slice(1)+'</span>').join(best===1?' 或 ':' ')
+}
+function draw(){
+ let m=candidates(),n=bits(m),at=pos[L],r=getPlan(L,m,at),fallback=false
+ if(!r&&at){r=getPlan(L,m,'');fallback=!!r;if(r)at=''}
+ trial=r?.trial||''
+ let here=!!r?.finish&&!fallback, second=!!n&&ready(1,m,pos[1])
+ let starred=fallback?new Set():stars(m,here,second,at)
+ let problem=n?null:conflict()
+ $('issue').innerHTML=explainIssue(problem)
+ $('watch').innerHTML=starred.size?'⭐ 真假都能确定'+(L===0?'两层':'第二层')+'路线，星标不代表真格':fallback?'':watch(m,at,here,second)
+ let {yes,no,keys,pt,h}=boards[L]
+ $('undo').disabled=!hist.length
+ for(let i of [0,1])$('l'+i).className=L===i?'sel':''
+ $('count').textContent=n?'当前位置 · '+(pos[L]||'存档点'):'记录与图库不符'
+ $('budget').textContent=n&&r?(r.depth?'预计最多再试 '+r.depth+' 次':'无需再试'):'仅看实测'
+ $('title').textContent=!n?(problem.best===1?'请核对记录':'图库未匹配'):fallback?'先回本层存档点':!r?'请核对记录':trial?'自己试 '+trial:!n?'仅按实测格连通':L?'第二层路线已确定':second?'两层路线已确定':'第一层路线已确定'
+ $('route').innerHTML=showRoute(r,at)
+ $('route').hidden=!!trial&&r.p.length===1
+ $('fast').innerHTML=trial?'<button class=true onclick="answer(true)">'+trial+' 真 ✓</button><button class=false onclick="answer(false)">'+trial+' 假 ×</button>':r&&!L?'<button class=gold onclick="layer(1)">第二层</button>':''
+ $('other').hidden=true
+ if(!L&&n){
+ let next=getPlan(1,m,pos[1])
+ let showNext=second||$('watch').innerHTML.startsWith('第一层已无法')
+ $('nextTitle').textContent=second?'第二层路线已确定':showNext?'第二层待确认':'第二层待确认，可继续记录第一层'
+ $('other').hidden=!!trial&&!next?.finish
+ $('preview').innerHTML=showNext?showRoute(next,pos[1]):''
+ }
+ let svg='',path=r?.p.map(p=>p[0])||[]
+ $('board').setAttribute('viewBox','0 0 374 '+(h*59+38))
+ for(let k of keys){
+ let [x,y]=pt[k],v=obs[L][k],star=starred.has(k),i=k===trial?-1:path.indexOf(k),ask=k===trial,dim=n&&(m&no[k])===m&&!v
+ let suspect=problem?.best===1&&problem.ids.includes(L+k)
+ let color=v===-1?'#ff9f99':v===1?'#57dcb2':ask?'#ffb253':dim?'#28474e':n&&(m&yes[k])===m?'#a6efda':'#e0ebeb'
+ let mark=suspect?'!':k===pos[L]?'◎':v===1?'✓':v===-1?'×':ask?'?':''
+ svg+='<g transform="translate('+x+' '+y+')"><polygon data-k="'+k+'" points="-32,0 -16,-27 16,-27 32,0 16,27 -16,27" fill="'+color+'" stroke="'+(suspect?'#ff6556':i>=0||k===at?'#ffda63':'none')+'" stroke-width="4"/><text y="'+(i>=0||star?0:6)+'" font-size="16" fill="'+(dim?'#97b1b7':'#0d3035')+'">'+k+mark+'</text>'+(star?'<text y="19" font-size="18" fill="#ffcf26" stroke="#805000" stroke-width="1" paint-order="stroke">★</text>':i>=0?'<text y="17" font-size="13" fill="#623807">'+(i+1)+'</text>':'')+'</g>'
+ }
+ $('readout').scrollTop=0
+ $('board').innerHTML=svg
+ remember()
+}
+let drag=null
+const board=$('board')
+board.oncontextmenu=e=>e.preventDefault()
+board.onpointerdown=e=>{
+ let k=e.target.dataset.k;if(!k||drag)return
+ e.preventDefault();board.setPointerCapture(e.pointerId)
+ drag={k,id:e.pointerId,v:e.button===2||e.shiftKey?-1:1,used:new Set()}
+ drag.timer=setTimeout(()=>{if(drag){drag.v=-1;paint(k)}},350)
+}
+function paint(k){
+ if(!drag||drag.used.has(k))return
+ clearTimeout(drag.timer);if(!drag.used.size)save()
+ drag.used.add(k);set(k,drag.v)
+ let tile=board.querySelector('[data-k="'+k+'"]')
+ if(tile)tile.setAttribute('fill',drag.v===1?'#57dcb2':'#ff9f99')
+}
+board.onpointermove=e=>{
+ if(!drag||drag.id!==e.pointerId)return
+ let k=document.elementFromPoint(e.clientX,e.clientY)?.dataset.k
+ if(k&&k!==drag.k){if(!drag.used.size)paint(drag.k);paint(k);drag.k=k}
+}
+board.onpointerup=e=>{
+ if(!drag||drag.id!==e.pointerId)return
+ paint(drag.k);drag=null;draw()
+}
+board.onpointercancel=()=>{clearTimeout(drag?.timer);drag=null;draw()}
+restore()
+draw()
+$('loading').style.display='none'
+$('app').style.display=''
+</script></html>
+
